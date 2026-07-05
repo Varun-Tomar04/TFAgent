@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local test output
+*.report.json
+report.json
+run*.json
+_test_report.json
+fallback_report.json
+
+# Terraform (if generating real plans locally)
+.terraform/
+*.tfstate
+*.tfstate.backup
+tfplan.binary
+plan.json
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

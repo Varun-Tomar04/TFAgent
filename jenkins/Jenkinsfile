@@ -1,0 +1,134 @@
+/*
+  Terraform Infrastructure Agent — Jenkins Pipeline Integration
+  =============================================================
+  Drop this stage into your existing Jenkinsfile.
+  The agent runs after `terraform plan` and before `terraform apply`.
+
+  Required Jenkins credentials:
+    - GEMINI_API_KEY     (Secret text — enables the agentic investigator)
+    - GITHUB_TOKEN       (Secret text — needs repo + PR comment permissions)
+
+  Required env vars (set in Jenkins job or multibranch config):
+    - GITHUB_REPO        e.g. "your-org/infra-repo"
+    - TF_WORKSPACE       e.g. "production" (defaults to "default")
+*/
+
+pipeline {
+    agent any
+
+    environment {
+        TF_WORKSPACE = "${env.TF_WORKSPACE ?: 'default'}"
+        TF_DIR       = "terraform/"           // path to your .tf files
+        REPORT_DIR   = "/tmp/tf-agent-reports"
+    }
+
+    stages {
+
+        // ── Your existing stages ────────────────────────────────────────────
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Terraform Init') {
+            steps {
+                dir("${TF_DIR}") {
+                    sh 'terraform init -input=false -no-color'
+                }
+            }
+        }
+
+        stage('Terraform Plan') {
+            steps {
+                dir("${TF_DIR}") {
+                    sh 'terraform plan -input=false -no-color -out=tfplan.binary'
+                    // Export plan as JSON for the agent
+                    sh 'terraform show -json tfplan.binary > tfplan.json'
+                    archiveArtifacts artifacts: 'tfplan.json', fingerprint: true
+                }
+            }
+        }
+
+        // ── AI Infrastructure Agent Stage ───────────────────────────────────
+
+        stage('AI Infrastructure Agent') {
+            steps {
+                withCredentials([
+                    string(credentialsId: 'GEMINI_API_KEY', variable: 'GEMINI_API_KEY'),
+                    string(credentialsId: 'GITHUB_TOKEN',   variable: 'GITHUB_TOKEN')
+                ]) {
+                    script {
+                        def prNumber = env.CHANGE_ID ?: ''  // Set by multibranch pipeline
+                        def repoFlag = env.GITHUB_REPO ? "--repo ${env.GITHUB_REPO}" : ''
+                        def prFlag   = prNumber ? "--pr ${prNumber}" : ''
+
+                        sh "mkdir -p ${REPORT_DIR}"
+
+                        // Run the agent — non-zero exit = BLOCK verdict
+                        def agentStatus = sh(
+                            script: """
+                                python3 agent.py \\
+                                    --plan ${TF_DIR}tfplan.json \\
+                                    --output ${REPORT_DIR}/report.json \\
+                                    ${repoFlag} \\
+                                    ${prFlag}
+                            """,
+                            returnStatus: true
+                        )
+
+                        // Archive the JSON report for the dashboard
+                        archiveArtifacts artifacts: "${REPORT_DIR}/*.json",
+                                         allowEmptyArchive: true
+
+                        if (agentStatus != 0) {
+                            // BLOCK verdict — fail the pipeline before apply
+                            error("🚫 Terraform Infrastructure Agent: BLOCK verdict. " +
+                                  "Review the agent report before proceeding.")
+                        }
+                    }
+                }
+            }
+            post {
+                always {
+                    // Publish agent report summary in Jenkins build page
+                    publishHTML([
+                        allowMissing:          true,
+                        alwaysLinkToLastBuild: true,
+                        keepAll:               true,
+                        reportDir:             REPORT_DIR,
+                        reportFiles:           '*.json',
+                        reportName:            'TF Agent Report'
+                    ])
+                }
+            }
+        }
+
+        // ── Apply only runs if agent did not BLOCK ──────────────────────────
+
+        stage('Terraform Apply') {
+            when {
+                // Only apply on main/master, not on PRs
+                anyOf {
+                    branch 'main'
+                    branch 'master'
+                }
+            }
+            steps {
+                // Optional manual approval gate for production
+                input message: 'Agent approved. Proceed with terraform apply?',
+                      ok: 'Apply'
+                dir("${TF_DIR}") {
+                    sh 'terraform apply -input=false -no-color tfplan.binary'
+                }
+            }
+        }
+    }
+
+    post {
+        failure {
+            echo "Pipeline failed. Check the AI Infrastructure Agent report for details."
+        }
+    }
+}

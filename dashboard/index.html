@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TF Agent — Infrastructure Analysis Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #0c0e12;
+    --surface:   #13161d;
+    --surface2:  #1a1f2a;
+    --border:    #252b38;
+    --text:      #e2e6f0;
+    --muted:     #6b7590;
+    --accent:    #4f9cf9;
+    --pass:      #2dd4a0;
+    --warn:      #f5a623;
+    --block:     #f25757;
+    --pass-bg:   rgba(45,212,160,0.08);
+    --warn-bg:   rgba(245,166,35,0.08);
+    --block-bg:  rgba(242,87,87,0.08);
+    --mono:      'JetBrains Mono', monospace;
+    --display:   'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: var(--display);
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo-icon {
+    width: 28px; height: 28px;
+    background: linear-gradient(135deg, var(--accent), #7b5cf9);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+  }
+
+  .header-meta {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  /* ── Layout ── */
+  .layout {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    height: calc(100vh - 60px);
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sidebar-title {
+    font-family: var(--display);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 8px 4px 4px;
+  }
+
+  .report-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: all 0.15s;
+    background: var(--surface);
+  }
+
+  .report-card:hover { border-color: var(--accent); }
+  .report-card.active { border-color: var(--accent); background: var(--surface2); }
+
+  .report-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+
+  .verdict-badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .verdict-badge.PASS  { background: var(--pass-bg);  color: var(--pass);  }
+  .verdict-badge.WARN  { background: var(--warn-bg);  color: var(--warn);  }
+  .verdict-badge.BLOCK { background: var(--block-bg); color: var(--block); }
+
+  .report-card-workspace {
+    font-family: var(--display);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .report-card-meta {
+    color: var(--muted);
+    font-size: 10px;
+    margin-top: 4px;
+  }
+
+  /* ── Main content ── */
+  .main {
+    overflow-y: auto;
+    padding: 32px;
+  }
+
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--muted);
+    gap: 12px;
+    text-align: center;
+  }
+
+  .empty-state-icon {
+    font-size: 48px;
+    opacity: 0.4;
+  }
+
+  .empty-state h2 {
+    font-family: var(--display);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text);
+    opacity: 0.5;
+  }
+
+  /* ── Report Detail ── */
+  .report-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 28px;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .report-title {
+    font-family: var(--display);
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    margin-bottom: 4px;
+  }
+
+  .report-subtitle {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .verdict-large {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px;
+    border-radius: 10px;
+    font-family: var(--display);
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .verdict-large.PASS  { background: var(--pass-bg);  color: var(--pass);  border: 1px solid rgba(45,212,160,0.2); }
+  .verdict-large.WARN  { background: var(--warn-bg);  color: var(--warn);  border: 1px solid rgba(245,166,35,0.2); }
+  .verdict-large.BLOCK { background: var(--block-bg); color: var(--block); border: 1px solid rgba(242,87,87,0.2);  }
+
+  /* ── Stats row ── */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+
+  .stat-label {
+    color: var(--muted);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 6px;
+  }
+
+  .stat-value {
+    font-family: var(--display);
+    font-size: 22px;
+    font-weight: 800;
+  }
+
+  .stat-value.critical { color: var(--block); }
+  .stat-value.warn     { color: var(--warn);  }
+  .stat-value.pass     { color: var(--pass);  }
+  .stat-value.info     { color: var(--accent); }
+
+  /* ── Section ── */
+  .section {
+    margin-bottom: 28px;
+  }
+
+  .section-title {
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* ── Findings table ── */
+  .findings-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  .findings-table th {
+    text-align: left;
+    color: var(--muted);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .findings-table td {
+    padding: 10px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  .findings-table tr:last-child td { border-bottom: none; }
+  .findings-table tr:hover td { background: var(--surface); }
+
+  .sev-badge {
+    font-size: 9px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 3px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .sev-badge.CRITICAL { background: rgba(242,87,87,0.15);   color: var(--block); }
+  .sev-badge.HIGH     { background: rgba(242,87,87,0.08);   color: #f5a0a0; }
+  .sev-badge.MEDIUM   { background: rgba(245,166,35,0.12);  color: var(--warn); }
+  .sev-badge.LOW      { background: rgba(107,117,144,0.12); color: var(--muted); }
+
+  .resource-tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent);
+    background: rgba(79,156,249,0.08);
+    padding: 2px 6px;
+    border-radius: 3px;
+  }
+
+  /* ── HCL code block ── */
+  .hcl-block {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #a8d9a8;
+    white-space: pre-wrap;
+    overflow-x: auto;
+    margin-top: 6px;
+  }
+
+  /* ── Cost card ── */
+  .cost-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 16px;
+  }
+
+  .cost-delta {
+    font-family: var(--display);
+    font-size: 32px;
+    font-weight: 800;
+  }
+
+  .cost-delta.positive { color: var(--block); }
+  .cost-delta.negative { color: var(--pass); }
+  .cost-delta.unknown  { color: var(--muted); }
+
+  /* ── Summary box ── */
+  .summary-box {
+    background: var(--surface);
+    border-left: 3px solid var(--accent);
+    padding: 14px 16px;
+    border-radius: 0 8px 8px 0;
+    line-height: 1.7;
+    color: var(--text);
+    margin-bottom: 16px;
+  }
+
+  /* ── Questions ── */
+  .question-item {
+    display: flex;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    line-height: 1.5;
+    align-items: flex-start;
+  }
+
+  .question-item:last-child { border-bottom: none; }
+
+  .q-num {
+    color: var(--accent);
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    TF Agent
+  </div>
+  <div class="header-meta" id="header-meta">Infrastructure Analysis Dashboard</div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-title">Analysis History</div>
+    <div id="report-list"></div>
+  </aside>
+
+  <main class="main" id="main-content">
+    <div class="empty-state">
+      <div class="empty-state-icon">🔍</div>
+      <h2>No report selected</h2>
+      <p>Select a report from the sidebar<br>or load a JSON report file below.</p>
+      <br>
+      <label style="cursor:pointer; color: var(--accent); text-decoration: underline">
+        Load report JSON
+        <input type="file" accept=".json" id="file-input" style="display:none">
+      </label>
+    </div>
+  </main>
+</div>
+
+<script>
+// ── Demo data (replace with real report loading from /tmp/tf-agent-reports/*.json) ──
+
+const DEMO_REPORTS = [
+  {
+    timestamp: new Date(Date.now() - 5 * 60000).toISOString(),
+    verdict: "BLOCK",
+    workspace: "production",
+    plan_metadata: { resource_changes: 7, terraform_version: "1.7.4" },
+    security: [
+      { severity: "CRITICAL", resource: "aws_s3_bucket_acl.data_store_acl", issue: "S3 bucket has public-read ACL set", detail: "The S3 bucket is configured with public-read access, exposing all stored data to the internet without authentication.", remediation_hcl: 'resource "aws_s3_bucket_acl" "data_store_acl" {\n  bucket = aws_s3_bucket.data_store.id\n  acl    = "private"  # Changed from public-read\n}' },
+      { severity: "CRITICAL", resource: "aws_db_instance.main_db", issue: "RDS instance publicly accessible with hardcoded credentials", detail: "The database is exposed to the internet (publicly_accessible = true) and contains a hardcoded password in plain text. This creates both network exposure and credential theft risk.", remediation_hcl: 'resource "aws_db_instance" "main_db" {\n  # ...\n  publicly_accessible = false\n  password            = var.db_password  # Use variable\n\n  # In variables.tf:\n  # variable "db_password" {\n  #   sensitive = true\n  # }\n}' },
+      { severity: "CRITICAL", resource: "aws_security_group.wide_open", issue: "Security group allows all inbound traffic from 0.0.0.0/0", detail: "The security group permits unrestricted inbound access on all ports from any IP address, creating a completely open network perimeter.", remediation_hcl: 'resource "aws_security_group" "wide_open" {\n  ingress {\n    from_port   = 443\n    to_port     = 443\n    protocol    = "tcp"\n    cidr_blocks = ["10.0.0.0/8"]  # Internal only\n  }\n}' },
+      { severity: "CRITICAL", resource: "aws_iam_policy.overly_permissive", issue: "IAM policy grants wildcard Action and Resource", detail: "The policy uses Action: * and Resource: * which grants full AWS account access. This violates the principle of least privilege and could lead to full account compromise.", remediation_hcl: '# Scope to only required actions and resources\npolicy = jsonencode({\n  Statement = [{\n    Effect   = "Allow"\n    Action   = ["s3:GetObject", "s3:PutObject"]\n    Resource = "arn:aws:s3:::my-company-sensitive-data/*"\n  }]\n})' },
+      { severity: "HIGH", resource: "aws_db_instance.main_db", issue: "RDS storage not encrypted at rest", detail: "The database storage is unencrypted, meaning data is stored in plaintext on disk. If the underlying storage is compromised, data is exposed.", remediation_hcl: 'resource "aws_db_instance" "main_db" {\n  storage_encrypted = true\n  kms_key_id        = aws_kms_key.rds.arn\n}' },
+      { severity: "HIGH", resource: "aws_db_instance.main_db", issue: "Deletion protection disabled with no final snapshot", detail: "The database can be accidentally or maliciously deleted without any final snapshot, causing permanent data loss with no recovery path.", remediation_hcl: 'resource "aws_db_instance" "main_db" {\n  deletion_protection  = true\n  skip_final_snapshot  = false\n  final_snapshot_identifier = "prod-main-db-final"\n}' },
+    ],
+    cost: {
+      estimated_monthly_delta_usd: 4200,
+      confidence: "MEDIUM",
+      cost_risks: [
+        { resource: "aws_db_instance.main_db", concern: "db.r6g.4xlarge is an extremely large RDS instance", suggestion: "Start with db.t3.medium and scale up based on actual load metrics" },
+        { resource: "aws_instance.app_server", concern: "c5.18xlarge is 72 vCPUs — likely massively over-provisioned", suggestion: "Use c5.xlarge or c5.2xlarge initially, enable auto-scaling" },
+      ],
+      unexpected_resources: ["aws_instance.app_server (c5.18xlarge)", "aws_db_instance.main_db (db.r6g.4xlarge)"]
+    },
+    diff: {
+      verdict: "BLOCK",
+      verdict_reason: "Plan creates a publicly-accessible RDS instance with hardcoded credentials and a wildcard IAM policy — these are critical security violations.",
+      confidence: 0.97,
+      summary: "This plan creates 7 new AWS resources including a production database and EC2 instance. However it introduces multiple critical security vulnerabilities: a publicly exposed database with hardcoded credentials, a fully open security group, a wildcard IAM policy, and public S3 access.",
+      risky_changes: [
+        { resource: "aws_db_instance.main_db", change_type: "CREATE", risk: "Production DB publicly accessible with plaintext credentials in config", severity: "CRITICAL" },
+        { resource: "aws_iam_policy.overly_permissive", change_type: "CREATE", risk: "IAM policy with Action:* Resource:* grants full account admin", severity: "CRITICAL" },
+        { resource: "aws_s3_bucket_acl.data_store_acl", change_type: "CREATE", risk: "Public-read ACL on bucket named sensitive-data", severity: "CRITICAL" },
+      ],
+      questions_for_author: [
+        "Why is the production database configured with publicly_accessible = true? Can this be moved inside a private subnet?",
+        "The IAM policy uses wildcard Action and Resource — what is the minimum set of permissions actually needed?",
+        "The db password is hardcoded in the config — should this use AWS Secrets Manager or a Terraform variable marked sensitive?"
+      ]
+    }
+  },
+  {
+    timestamp: new Date(Date.now() - 3 * 3600000).toISOString(),
+    verdict: "WARN",
+    workspace: "staging",
+    plan_metadata: { resource_changes: 3, terraform_version: "1.7.4" },
+    security: [
+      { severity: "MEDIUM", resource: "aws_security_group.web_sg", issue: "Security group allows HTTP on port 80 from 0.0.0.0/0", detail: "Port 80 is open to the public which is expected for web servers, but consider enforcing HTTPS redirect rather than serving plain HTTP.", remediation_hcl: null },
+    ],
+    cost: {
+      estimated_monthly_delta_usd: 85,
+      confidence: "HIGH",
+      cost_risks: [],
+      unexpected_resources: []
+    },
+    diff: {
+      verdict: "WARN",
+      verdict_reason: "Staging environment changes look reasonable but includes a security group modification worth reviewing.",
+      confidence: 0.82,
+      summary: "This plan updates the staging load balancer, modifies a security group to allow HTTP traffic, and adds a new Route53 record. Changes are low-risk for staging but should be validated before promoting to production.",
+      risky_changes: [
+        { resource: "aws_security_group.web_sg", change_type: "UPDATE", risk: "Security group modification could affect existing connections", severity: "MEDIUM" },
+      ],
+      questions_for_author: ["Is HTTP on port 80 intentional or should all traffic be redirected to HTTPS?"]
+    }
+  },
+  {
+    timestamp: new Date(Date.now() - 24 * 3600000).toISOString(),
+    verdict: "PASS",
+    workspace: "development",
+    plan_metadata: { resource_changes: 2, terraform_version: "1.7.4" },
+    security: [],
+    cost: {
+      estimated_monthly_delta_usd: 12,
+      confidence: "HIGH",
+      cost_risks: [],
+      unexpected_resources: []
+    },
+    diff: {
+      verdict: "PASS",
+      verdict_reason: "Tag updates and a minor EC2 metadata change — no risk.",
+      confidence: 0.99,
+      summary: "This plan updates resource tags on two EC2 instances and enables instance metadata service v2. Both changes are low-risk operational improvements.",
+      risky_changes: [],
+      questions_for_author: []
+    }
+  }
+];
+
+// ── State ──
+let reports = [...DEMO_REPORTS];
+let activeIdx = null;
+
+// ── Render sidebar ──
+function renderSidebar() {
+  const list = document.getElementById('report-list');
+  list.innerHTML = '';
+  reports.forEach((r, i) => {
+    const ts = new Date(r.timestamp);
+    const card = document.createElement('div');
+    card.className = 'report-card' + (i === activeIdx ? ' active' : '');
+    card.innerHTML = `
+      <div class="report-card-header">
+        <span class="report-card-workspace">${r.workspace}</span>
+        <span class="verdict-badge ${r.verdict}">${r.verdict}</span>
+      </div>
+      <div class="report-card-meta">
+        ${ts.toLocaleDateString()} ${ts.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
+        · ${r.plan_metadata.resource_changes} changes
+      </div>
+    `;
+    card.onclick = () => { activeIdx = i; renderSidebar(); renderReport(r); };
+    list.appendChild(card);
+  });
+}
+
+// ── Render report detail ──
+function renderReport(r) {
+  const main = document.getElementById('main-content');
+  const ts = new Date(r.timestamp);
+  const critSec = r.security.filter(f => f.severity === 'CRITICAL').length;
+  const highSec = r.security.filter(f => f.severity === 'HIGH').length;
+  const costDelta = r.cost.estimated_monthly_delta_usd;
+
+  const verdictEmoji = {PASS:'✅', WARN:'⚠️', BLOCK:'🚫'}[r.verdict];
+
+  main.innerHTML = `
+    <div class="report-header">
+      <div>
+        <div class="report-title">${r.workspace}</div>
+        <div class="report-subtitle">
+          ${ts.toLocaleDateString()} at ${ts.toLocaleTimeString()} ·
+          Terraform ${r.plan_metadata.terraform_version} ·
+          ${r.plan_metadata.resource_changes} resource changes
+        </div>
+      </div>
+      <div class="verdict-large ${r.verdict}">${verdictEmoji} ${r.verdict}</div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">Critical findings</div>
+        <div class="stat-value ${critSec > 0 ? 'critical' : 'pass'}">${critSec}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">High findings</div>
+        <div class="stat-value ${highSec > 0 ? 'warn' : 'pass'}">${highSec}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Est. monthly delta</div>
+        <div class="stat-value ${costDelta > 0 ? 'critical' : costDelta < 0 ? 'pass' : 'info'}">
+          ${costDelta != null ? (costDelta >= 0 ? '+$' : '-$') + Math.abs(costDelta).toLocaleString() : 'N/A'}
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Confidence</div>
+        <div class="stat-value info">${Math.round((r.diff.confidence || 0) * 100)}%</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Summary</div>
+      <div class="summary-box">${r.diff.summary}</div>
+    </div>
+
+    ${r.security.length > 0 ? `
+    <div class="section">
+      <div class="section-title">Security findings (${r.security.length})</div>
+      <table class="findings-table">
+        <thead>
+          <tr>
+            <th>Severity</th>
+            <th>Resource</th>
+            <th>Issue</th>
+            <th>Remediation</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${r.security.map(f => `
+            <tr>
+              <td><span class="sev-badge ${f.severity}">${f.severity}</span></td>
+              <td><span class="resource-tag">${f.resource}</span></td>
+              <td>${f.issue}<br><span style="color:var(--muted);font-size:10px;line-height:1.5">${f.detail}</span></td>
+              <td>${f.remediation_hcl ? `<div class="hcl-block">${escHtml(f.remediation_hcl)}</div>` : '<span style="color:var(--muted)">—</span>'}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+    ` : `
+    <div class="section">
+      <div class="section-title">Security findings</div>
+      <div style="color:var(--pass);padding:12px 0">✓ No security issues detected</div>
+    </div>
+    `}
+
+    <div class="section">
+      <div class="section-title">Cost analysis</div>
+      <div class="cost-card">
+        <div class="cost-delta ${costDelta > 500 ? 'positive' : costDelta < 0 ? 'negative' : 'unknown'}">
+          ${costDelta != null ? (costDelta >= 0 ? '+' : '') + '$' + Math.abs(costDelta).toLocaleString() + '/mo' : 'Unknown'}
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--muted)">Confidence: ${r.cost.confidence}</div>
+          ${r.cost.unexpected_resources.length > 0 ? `
+            <div style="margin-top:6px;font-size:11px;color:var(--warn)">
+              ⚠ Unexpectedly large: ${r.cost.unexpected_resources.join(' · ')}
+            </div>
+          ` : ''}
+        </div>
+      </div>
+      ${r.cost.cost_risks.map(cr => `
+        <div style="padding:8px 0;border-bottom:1px solid var(--border)">
+          <span class="resource-tag">${cr.resource}</span>
+          <span style="color:var(--muted);margin:0 8px">→</span>
+          ${cr.concern}
+          <div style="color:var(--pass);font-size:11px;margin-top:3px">💡 ${cr.suggestion}</div>
+        </div>
+      `).join('')}
+    </div>
+
+    ${r.diff.risky_changes.length > 0 ? `
+    <div class="section">
+      <div class="section-title">Risky diff changes</div>
+      <table class="findings-table">
+        <thead><tr><th>Resource</th><th>Change</th><th>Risk</th><th>Severity</th></tr></thead>
+        <tbody>
+          ${r.diff.risky_changes.map(c => `
+            <tr>
+              <td><span class="resource-tag">${c.resource}</span></td>
+              <td><span style="color:var(--warn)">${c.change_type}</span></td>
+              <td>${c.risk}</td>
+              <td><span class="sev-badge ${c.severity}">${c.severity}</span></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+    ` : ''}
+
+    ${r.diff.questions_for_author.length > 0 ? `
+    <div class="section">
+      <div class="section-title">Questions for PR author</div>
+      ${r.diff.questions_for_author.map((q, i) => `
+        <div class="question-item">
+          <span class="q-num">Q${i+1}</span>
+          <span>${q}</span>
+        </div>
+      `).join('')}
+    </div>
+    ` : ''}
+  `;
+
+  document.getElementById('header-meta').textContent =
+    `${r.workspace} · ${ts.toLocaleString()}`;
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── File load ──
+document.getElementById('file-input').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const r = JSON.parse(ev.target.result);
+      reports.unshift(r);
+      activeIdx = 0;
+      renderSidebar();
+      renderReport(r);
+    } catch {
+      alert('Invalid JSON file');
+    }
+  };
+  reader.readAsText(file);
+});
+
+// ── Init ──
+renderSidebar();
+// Auto-select first report
+activeIdx = 0;
+renderSidebar();
+renderReport(reports[0]);
+</script>
+</body>
+</html>
